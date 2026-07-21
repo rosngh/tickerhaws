@@ -1,0 +1,39 @@
+{
+  "name": "tickerhaws",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@ai-sdk/amazon-bedrock": "^5.0.24",
+    "@ai-sdk/anthropic": "^4.0.16",
+    "@ai-sdk/openai": "^4.0.16",
+    "@aws-sdk/credential-providers": "^3.1090.0",
+    "@clickhouse/client": "^1.23.1",
+    "@trigger.dev/react-hooks": "^4.5.4",
+    "@trigger.dev/sdk": "^4.5.4",
+    "ai": "^7.0.31",
+    "echarts": "^6.1.0",
+    "echarts-for-react": "^3.0.6",
+    "fflate": "^0.8.2",
+    "next": "14.2.35",
+    "react": "^18",
+    "react-dom": "^18",
+    "reactflow": "^11.11.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5"
+  }
+}

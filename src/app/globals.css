@@ -1,0 +1,185 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   TickerHAWS design system — dark trading-floor theme
+   bg      #0A0B0E   near-black canvas
+   panel   #12141A   elevated surface
+   border  #23262F   1px hairline
+   accents ClickHouse yellow #FCFF74 / Trigger green #28F5A4
+--------------------------------------------------------------------------- */
+
+:root {
+  --bg: #0a0b0e;
+  --panel: #12141a;
+  --panel-2: #171a22;
+  --border: #23262f;
+  --border-strong: #323744;
+  --text: #e6e8ee;
+  --text-dim: #9aa1af;
+  --text-faint: #5c6370;
+  --ch-yellow: #fcff74;
+  --ch-gold: #f5c518;
+  --tr-green: #28f5a4;
+  --tr-lime: #41ff54;
+  --red: #f87171;
+  --orange: #fb923c;
+  --agent-logs: #f5c518;
+  --agent-metrics: #5b8def;
+  --agent-deploys: #a78bfa;
+  --agent-cloudtrail: #2dd4bf;
+  --agent-critic: #28f5a4;
+}
+
+html,
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgba(40, 245, 164, 0.25);
+}
+
+/* --- scrollbars ---------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2e39 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2a2e39;
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@layer components {
+  /* elevated panel */
+  .panel {
+    @apply rounded-xl border;
+    background: var(--panel);
+    border-color: var(--border);
+  }
+
+  .panel-header {
+    @apply flex items-center gap-2 border-b px-4 py-2.5;
+    border-color: var(--border);
+  }
+
+  .micro-label {
+    @apply text-[10px] font-semibold uppercase;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium;
+    border-color: var(--border-strong);
+    color: var(--text-dim);
+    background: var(--panel-2);
+  }
+
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors;
+    border-color: var(--border-strong);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .btn:hover:not(:disabled) {
+    border-color: #454c5e;
+    background: #1d212b;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent;
+    color: var(--text-dim);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--panel-2);
+    border-color: transparent;
+  }
+}
+
+/* --- gradient border for the prompt bar ---------------------------------- */
+.prompt-glow {
+  position: relative;
+  border-radius: 14px;
+  padding: 1px;
+  background: linear-gradient(120deg, rgba(252, 255, 116, 0.55), rgba(40, 245, 164, 0.55), rgba(252, 255, 116, 0.25));
+  background-size: 200% 200%;
+  animation: glow-pan 6s ease infinite;
+}
+.prompt-glow:focus-within {
+  box-shadow: 0 0 28px rgba(40, 245, 164, 0.16), 0 0 8px rgba(252, 255, 116, 0.1);
+}
+@keyframes glow-pan {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* --- live pulse dot ------------------------------------------------------- */
+.pulse-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+}
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: inherit;
+  animation: dot-pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+@keyframes dot-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(3); opacity: 0; }
+}
+
+/* --- skeleton shimmer ------------------------------------------------------ */
+.shimmer {
+  background: linear-gradient(90deg, var(--panel-2) 25%, #1e222c 50%, var(--panel-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}
+
+/* --- dot-grid canvas (agent graph) ---------------------------------------- */
+.dot-grid {
+  background-image: radial-gradient(circle, #1d2028 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* --- verdict edge ---------------------------------------------------------- */
+.verdict-edge {
+  border-left: 3px solid transparent;
+  border-image: linear-gradient(180deg, var(--ch-yellow), var(--tr-green)) 1;
+}
+
+/* fade-in for cards */
+.fade-up {
+  animation: fade-up 0.45s ease both;
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* reactflow chrome removal */
+.react-flow__attribution { display: none; }
