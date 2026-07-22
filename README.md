@@ -33,7 +33,7 @@ The anomalies are genuinely in the data: the rouble's +27.7% collapse and wheat'
 | Tool | How it's used |
 |---|---|
 | **ClickHouse** | Two layers: (1) real market data agents investigate — `bars`, `klines`, `news_events` (~465k rows), with agents writing window-function SQL (rolling z-scores, `lagInFrame` returns) themselves; (2) the swarm's own telemetry — `agent_events`, which the UI polls to render the live graph, confidence market and replay. |
-| **Trigger.dev** | `market-investigate` orchestrator task fans out specialists with `batch.triggerByTaskAndWait`; each specialist is its own task with retries and max durations; `market-ingest` task pulls Yahoo + Binance data as a background job. |
+| **Trigger.dev** | `market-investigate` orchestrator task fans out specialists with `batch.triggerByTaskAndWait`; each specialist is its own task with retries and max durations; `market-ingest` task pulls Yahoo + Binance data as a background job; a `market-live-poll` **cron sentinel** (every 5 min) appends fresh Binance klines, z-score scans the live tape, and auto-triggers the swarm on a breach — with a 30-min cooldown. |
 | **AWS** | All agents run on Claude via **Amazon Bedrock**. |
 
 ## Running it
@@ -54,6 +54,12 @@ Then open http://localhost:3000:
 1. Hit **Ingest market data** (runs the `market-ingest` task; ~4 min) — or standalone: `npx tsx --env-file=.env.local scripts/seed.ts`
 2. Ask **"What happened on Feb 24, 2022?"**
 3. Watch the swarm argue its way to a verdict.
+
+### Live mode
+
+**Scan live tape** pulls the freshest BTC/ETH 1-minute klines from Binance's free, keyless public endpoint (`data-api.binance.vision`), z-score scans the latest bar against the trailing 4 hours, and — if the math breaches threshold — **auto-dispatches the swarm** with a generated LIVE ALERT question. In deployed environments the `market-live-poll` cron does this every 5 minutes without a human in the loop. Every investigation reports its own **model cost** (token metering per agent, logged as `usage` events).
+
+And the swarm keeps its integrity: when the sentinel fires on a marginal bar, the agents investigate and answer honestly — *"statistically unremarkable noise, not a genuine anomaly"* at 0.3 confidence — rather than inventing an incident.
 
 ## Architecture
 

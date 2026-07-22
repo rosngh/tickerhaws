@@ -6,6 +6,7 @@ export const AGENT_COLORS: Record<string, string> = {
   xasset: "#fb923c",
   news: "#2dd4bf",
   critic: "#f5c518",
+  sentinel: "#fcff74",
 };
 
 export const AGENT_BG: Record<string, string> = {

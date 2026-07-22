@@ -8,6 +8,15 @@ import VerdictCard from "@/components/VerdictCard";
 import ActivityFeed from "@/components/ActivityFeed";
 import type { SwarmEvent, EvidencePayload, VerdictPayload, UsagePayload } from "@/lib/types";
 
+type RecentRun = {
+  runId: string;
+  started: string;
+  events: number;
+  done: boolean;
+  auto: boolean;
+  question: string;
+};
+
 const SCENARIOS = [
   { label: "What happened on Feb 24, 2022?", q: "What happened to markets on Feb 24, 2022? Which instruments moved abnormally and why?" },
   { label: "Did the 2024 election move markets?", q: "Did the 2024 US election move markets? Look at price and volume anomalies around Nov 5-6, 2024, including minute-level crypto data." },
@@ -24,8 +33,12 @@ export default function Home() {
   const [elapsed, setElapsed] = useState(0);
   const [replayPos, setReplayPos] = useState(-1); // -1 = live
   const [replaying, setReplaying] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
+  const [recent, setRecent] = useState<RecentRun[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const replayRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const noteRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopPolling = () => {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -37,20 +50,24 @@ export default function Home() {
     setReplaying(false);
   };
 
-  const startInvestigation = useCallback(async (q: string) => {
-    if (q.trim().length < 3) return;
+  const loadRecent = useCallback(async () => {
+    try {
+      const r = await fetch("/api/runs");
+      const { runs } = await r.json();
+      setRecent(runs ?? []);
+    } catch {
+      // non-critical
+    }
+  }, []);
+
+  /** Follow a run live: reset the board and poll its events until verdict. */
+  const watchRun = useCallback((id: string) => {
     setBusy(true);
     setEvents([]);
     setReplayPos(-1);
     stopReplay();
     stopPolling();
     setStartedAt(Date.now());
-    const res = await fetch("/api/investigate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: q }),
-    });
-    const { runId: id } = await res.json();
     setRunId(id);
     pollRef.current = setInterval(async () => {
       const r = await fetch(`/api/runs/${id}/events`);
@@ -63,6 +80,51 @@ export default function Home() {
     }, 1500);
   }, []);
 
+  const startInvestigation = useCallback(async (q: string) => {
+    if (q.trim().length < 3) return;
+    const res = await fetch("/api/investigate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q }),
+    });
+    const { runId: id } = await res.json();
+    watchRun(id);
+  }, [watchRun]);
+
+  const flashNote = (msg: string) => {
+    if (noteRef.current) clearTimeout(noteRef.current);
+    setScanNote(msg);
+    noteRef.current = setTimeout(() => setScanNote(null), 12000);
+  };
+
+  /** Poll fresh Binance klines + sentinel scan; auto-follow any triggered run. */
+  const scanLive = useCallback(async () => {
+    setScanning(true);
+    try {
+      const res = await fetch("/api/live", { method: "POST" });
+      const out = await res.json();
+      if (out.triggeredRunId) {
+        flashNote("🚨 Sentinel breach — swarm auto-dispatched");
+        watchRun(out.triggeredRunId);
+      } else if (out.cooldownActive) {
+        flashNote("Anomaly seen, but sentinel is in cooldown — no new run");
+      } else if (out.scans?.length) {
+        const s = out.scans
+          .map((x: { symbol: string; volZ: number | null; retZ: number | null }) =>
+            `${x.symbol.replace("USDT", "")} vol z ${x.volZ ?? "—"} · ret z ${x.retZ ?? "—"}`)
+          .join("  |  ");
+        flashNote(`Tape quiet, no breach — ${s}`);
+      } else {
+        flashNote(out.error ? `Scan failed: ${out.error}` : "Scan returned no data");
+      }
+    } catch {
+      flashNote("Scan failed — is the Trigger.dev dev server running?");
+    } finally {
+      setScanning(false);
+      loadRecent();
+    }
+  }, [watchRun, loadRecent]);
+
   useEffect(() => {
     if (!busy || !startedAt) return;
     const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
@@ -73,6 +135,7 @@ export default function Home() {
 
   // Deep-link: /?run=<runId> reloads a past investigation from ClickHouse.
   useEffect(() => {
+    loadRecent();
     const id = new URLSearchParams(window.location.search).get("run");
     if (!id) return;
     setRunId(id);
@@ -81,7 +144,20 @@ export default function Home() {
       const { events: evs } = await r.json();
       setEvents(evs);
     })();
-  }, []);
+  }, [loadRecent]);
+
+  /** Load a past run read-only (no live polling if it already has a verdict). */
+  const openRun = useCallback(async (id: string) => {
+    stopReplay();
+    stopPolling();
+    setReplayPos(-1);
+    setRunId(id);
+    const r = await fetch(`/api/runs/${id}/events`);
+    const { events: evs } = await r.json();
+    setEvents(evs);
+    if (!evs.some((e: SwarmEvent) => e.event_type === "verdict")) watchRun(id);
+    else setBusy(false);
+  }, [watchRun]);
 
   const seed = async () => {
     setSeeding(true);
@@ -226,12 +302,48 @@ export default function Home() {
                 {s.label}
               </button>
             ))}
+            <button
+              className="btn"
+              style={{ borderColor: "rgba(40,245,164,0.4)", color: "var(--tr-green)" }}
+              disabled={busy || scanning}
+              onClick={scanLive}
+              title="Pull fresh Binance 1m klines and z-score scan the live tape; a breach auto-dispatches the swarm"
+            >
+              {scanning ? "◉ Scanning live tape…" : "◉ Scan live tape"}
+            </button>
             {runId && done && (
               <button className="btn ml-auto" onClick={replaying ? stopReplay : startReplay}>
                 {replaying ? "⏸ Pause replay" : "▶ Replay investigation"}
               </button>
             )}
           </div>
+
+          {scanNote && (
+            <div className="chip fade-up font-mono text-[11px]" style={{ color: "var(--text-dim)" }}>
+              {scanNote}
+            </div>
+          )}
+
+          {recent.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="micro-label">Recent investigations</span>
+              {recent.map((r) => (
+                <button
+                  key={r.runId}
+                  className="chip transition-colors hover:border-[#454c5e]"
+                  style={runId === r.runId ? { borderColor: "rgba(40,245,164,0.4)", color: "var(--tr-green)" } : undefined}
+                  title={r.question || r.runId}
+                  onClick={() => openRun(r.runId)}
+                >
+                  {r.auto && <span style={{ color: "var(--ch-gold)" }}>⚡</span>}
+                  <span className="max-w-[180px] truncate">
+                    {r.question ? r.question.slice(0, 40) : r.runId.slice(0, 12)}
+                  </span>
+                  <span className="font-mono text-[9px] opacity-60">{r.done ? "✓" : "…"}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           {runId && done && (
             <div className="flex items-center gap-3">
