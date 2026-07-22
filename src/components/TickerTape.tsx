@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useBinanceLive } from "@/lib/liveStream";
 
 type Tick = {
   symbol: string;
@@ -9,6 +10,8 @@ type Tick = {
   pct: number;
   live: boolean;
 };
+
+const WS_SYMBOL: Record<string, string> = { BTC: "BTCUSDT", ETH: "ETHUSDT" };
 
 function fmtPrice(symbol: string, v: number): string {
   if (symbol === "EURUSD") return v.toFixed(4);
@@ -19,9 +22,10 @@ function fmtPrice(symbol: string, v: number): string {
   }).format(v);
 }
 
-/** News-style scrolling price ribbon under the top bar. */
+/** News-style scrolling price ribbon — BTC/ETH tick in real time via websocket. */
 export default function TickerTape() {
   const [ticks, setTicks] = useState<Tick[]>([]);
+  const { prices } = useBinanceLive();
 
   useEffect(() => {
     let alive = true;
@@ -44,16 +48,25 @@ export default function TickerTape() {
   const Tape = () => (
     <>
       {ticks.map((t) => {
-        const up = t.pct >= 0;
+        // Websocket override: BTC/ETH tick live, everything else is daily bars.
+        const ws = WS_SYMBOL[t.symbol] ? prices[WS_SYMBOL[t.symbol]] : undefined;
+        const last = ws?.price ?? t.last;
+        const pct = ws ? (ws.price / ws.open24h - 1) * 100 : t.pct;
+        const isLive = ws != null || t.live;
+        const up = pct >= 0;
+        const priceColor =
+          ws?.dir === 1 ? "var(--tr-green)" : ws?.dir === -1 ? "var(--red)" : "var(--text)";
         return (
           <span key={t.symbol} className="mx-4 inline-flex items-baseline gap-1.5 font-mono text-[11px]">
-            {t.live && (
+            {isLive && (
               <span className="relative -top-px inline-block h-1.5 w-1.5 rounded-full" style={{ background: "var(--tr-green)" }} />
             )}
             <span className="font-semibold tracking-wide text-dim">{t.symbol}</span>
-            <span className="tabular-nums text-ink">{fmtPrice(t.symbol, t.last)}</span>
+            <span className="tabular-nums transition-colors duration-300" style={{ color: priceColor }}>
+              {fmtPrice(t.symbol, last)}
+            </span>
             <span className="tabular-nums" style={{ color: up ? "var(--tr-green)" : "var(--red)" }}>
-              {up ? "▲" : "▼"} {Math.abs(t.pct).toFixed(2)}%
+              {up ? "▲" : "▼"} {Math.abs(pct).toFixed(2)}%
             </span>
           </span>
         );

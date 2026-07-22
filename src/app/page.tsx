@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AgentGraph from "@/components/AgentGraph";
 import TickerTape from "@/components/TickerTape";
+import LiveTape from "@/components/LiveTape";
 import EvidenceCard from "@/components/EvidenceCard";
 import ConfidenceMarket from "@/components/ConfidenceMarket";
 import VerdictCard from "@/components/VerdictCard";
@@ -313,9 +314,9 @@ export default function Home() {
               style={{ borderColor: "rgba(40,245,164,0.4)", color: "var(--tr-green)" }}
               disabled={busy || scanning}
               onClick={scanLive}
-              title="Pull fresh Binance 1m klines and z-score scan the live tape; a breach auto-dispatches the swarm"
+              title="Pull fresh Binance 1m klines into ClickHouse and z-score scan the tape; a breach auto-dispatches the swarm"
             >
-              {scanning ? "◉ Scanning live tape…" : "◉ Scan live tape"}
+              {scanning ? "⚡ Sentinel scanning…" : "⚡ Sentinel scan"}
             </button>
             {runId && done && (
               <button className="btn ml-auto" onClick={replaying ? stopReplay : startReplay}>
@@ -375,6 +376,9 @@ export default function Home() {
             </div>
           )}
         </section>
+
+        {/* Live streaming market panel — always on, like a real trading floor */}
+        <LiveTape />
 
         {runId ? (
           <>
