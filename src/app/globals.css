@@ -183,3 +183,15 @@ body {
 
 /* reactflow chrome removal */
 .react-flow__attribution { display: none; }
+
+/* --- news-style price ticker tape ------------------------------------------ */
+.ticker-track {
+  animation: tape-scroll 55s linear infinite;
+}
+.ticker-tape:hover .ticker-track {
+  animation-play-state: paused;
+}
+@keyframes tape-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AgentGraph from "@/components/AgentGraph";
+import TickerTape from "@/components/TickerTape";
 import EvidenceCard from "@/components/EvidenceCard";
 import ConfidenceMarket from "@/components/ConfidenceMarket";
 import VerdictCard from "@/components/VerdictCard";
@@ -100,6 +101,8 @@ export default function Home() {
   /** Poll fresh Binance klines + sentinel scan; auto-follow any triggered run. */
   const scanLive = useCallback(async () => {
     setScanning(true);
+    if (noteRef.current) clearTimeout(noteRef.current);
+    setScanNote("◉ Polling Binance for fresh 1m klines, then z-score scanning the tape — takes ~30–60s…");
     try {
       const res = await fetch("/api/live", { method: "POST" });
       const out = await res.json();
@@ -259,6 +262,9 @@ export default function Home() {
           </button>
         </nav>
       </header>
+
+      {/* ── Price tape ───────────────────────────────────────────────────── */}
+      <TickerTape />
 
       {/* ── Main ─────────────────────────────────────────────────────────── */}
       <main className="mx-auto w-full max-w-[1800px] flex-1 space-y-4 px-4 py-4 lg:px-6">
