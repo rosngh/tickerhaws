@@ -3,6 +3,7 @@ import { generateText } from "ai";
 import { z } from "zod";
 import { logAgentEvent } from "@/lib/clickhouse";
 import { pickModel } from "@/lib/llm";
+import { estimateCostUsd } from "@/lib/cost";
 import {
   priceAgent,
   volumeAgent,
@@ -63,12 +64,28 @@ export const investigate = task({
       )
       .join("\n\n");
 
-    const { text: verdictJson } = await generateText({
-      model: pickModel(),
+    const criticModel = pickModel();
+    const { text: verdictJson, usage: criticUsage } = await generateText({
+      model: criticModel,
       system: `You are the critic in a multi-agent market anomaly war room. You receive findings from specialist quant agents (price action, volume, cross-asset correlation, event attribution).
 Synthesize a verdict: WHAT moved abnormally, by HOW MUCH, and WHICH real-world event caused it. Be specific with instruments, percentages and dates.
 Respond with ONLY a JSON object: {"verdict": "<one sentence: the anomaly and its cause>", "timeline": "<key moves in sequence, e.g. '2022-02-24 invasion; wheat +6%; rouble -9%; VIX 31'>", "action": "<one sentence: what a risk desk should watch or do>", "confidence": <0-1>, "critiques": [{"agent": "<name>", "note": "<one short critique>"}]}`,
       prompt: `Question: ${question}\n\nSpecialist findings:\n${dossier}`,
+    });
+
+    // Glass-box economics: log the critic's token spend too.
+    const criticIn = criticUsage?.inputTokens ?? 0;
+    const criticOut = criticUsage?.outputTokens ?? 0;
+    await logAgentEvent({
+      run_id: runId,
+      agent: "critic",
+      event_type: "usage",
+      payload: {
+        model: criticModel.modelId,
+        inputTokens: criticIn,
+        outputTokens: criticOut,
+        costUsd: estimateCostUsd(criticModel.modelId, criticIn, criticOut),
+      },
     });
 
     let verdict: Record<string, unknown>;

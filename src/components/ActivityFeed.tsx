@@ -11,6 +11,7 @@ const TAG_COLORS: Record<string, { fg: string; bg: string }> = {
   confidence: { fg: "#f5c518", bg: "rgba(245,197,24,0.10)" },
   critique: { fg: "#fb923c", bg: "rgba(251,146,60,0.10)" },
   verdict: { fg: "#fcff74", bg: "rgba(252,255,116,0.10)" },
+  usage: { fg: "#fb923c", bg: "rgba(251,146,60,0.10)" },
   error: { fg: "#f87171", bg: "rgba(248,113,113,0.10)" },
 };
 
@@ -31,6 +32,13 @@ function describe(e: SwarmEvent): string {
       return typeof p.note === "string" ? p.note.slice(0, 80) : "critiqued a finding";
     case "verdict":
       return "VERDICT delivered";
+    case "usage": {
+      const inTok = Number(p.inputTokens ?? 0);
+      const outTok = Number(p.outputTokens ?? 0);
+      const cost = Number(p.costUsd ?? 0);
+      const fmt = Intl.NumberFormat("en", { notation: "compact" });
+      return `${fmt.format(inTok)} in + ${fmt.format(outTok)} out tokens → $${cost >= 0.1 ? cost.toFixed(2) : cost.toFixed(4)}`;
+    }
     case "error":
       return typeof p.message === "string" ? p.message.slice(0, 80) : "error";
     default:

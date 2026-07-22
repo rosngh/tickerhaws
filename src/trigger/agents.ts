@@ -4,6 +4,7 @@ import { z } from "zod";
 import { query, logAgentEvent } from "@/lib/clickhouse";
 import { SCHEMA_FOR_AGENTS } from "@/lib/schema";
 import { pickModel } from "@/lib/llm";
+import { estimateCostUsd } from "@/lib/cost";
 
 export type Evidence = {
   agent: string;
@@ -146,8 +147,9 @@ function makeSpecialist(opts: {
         },
       });
 
-      await generateText({
-        model: pickModel(),
+      const model = pickModel();
+      const result = await generateText({
+        model,
         system: `You are "${opts.agentName}", a specialist quant investigator in a multi-agent market anomaly war room.
 Your focus: ${opts.focus}
 ${SCHEMA_FOR_AGENTS}
@@ -155,6 +157,22 @@ Process: explore with run_sql (2-4 queries), then submit 1-2 pieces of visual ev
         prompt: `Investigation question: ${question}`,
         tools: { run_sql: runSql, submit_evidence: submitEvidence, submit_findings: submitFindings },
         stopWhen: stepCountIs(10),
+      });
+
+      // Glass-box economics: log what this agent's reasoning cost.
+      const usage = result.totalUsage ?? result.usage;
+      const inputTokens = usage?.inputTokens ?? 0;
+      const outputTokens = usage?.outputTokens ?? 0;
+      await logAgentEvent({
+        run_id: runId,
+        agent: opts.agentName,
+        event_type: "usage",
+        payload: {
+          model: model.modelId,
+          inputTokens,
+          outputTokens,
+          costUsd: estimateCostUsd(model.modelId, inputTokens, outputTokens),
+        },
       });
 
       logger.log(`${opts.agentName} done`, { confidence, evidence: evidence.length });

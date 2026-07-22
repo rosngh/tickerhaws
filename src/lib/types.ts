@@ -23,6 +23,13 @@ export type EvidencePayload = {
   rows: Record<string, unknown>[];
 };
 
+export type UsagePayload = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+};
+
 export type VerdictPayload = {
   verdict?: string;
   timeline?: string;

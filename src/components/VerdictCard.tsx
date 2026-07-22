@@ -7,6 +7,7 @@ export type VerdictStats = {
   agents: number;
   sql: number;
   evidence: number;
+  costUsd?: number;
 };
 
 /** The final synthesized answer — glowing banner card per the Venue design. */
@@ -67,10 +68,16 @@ export default function VerdictCard({
             />
           </div>
           {stats && (
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <div className={`mt-3 grid gap-2 text-center ${stats.costUsd != null ? "grid-cols-4" : "grid-cols-3"}`}>
               <MiniStat label="agents" value={stats.agents} />
               <MiniStat label="queries" value={stats.sql} />
               <MiniStat label="evidence" value={stats.evidence} />
+              {stats.costUsd != null && (
+                <MiniStat
+                  label="cost"
+                  value={stats.costUsd >= 0.1 ? `$${stats.costUsd.toFixed(2)}` : `$${stats.costUsd.toFixed(4)}`}
+                />
+              )}
             </div>
           )}
         </div>
@@ -110,7 +117,7 @@ export default function VerdictCard({
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: number }) {
+function MiniStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-lg border px-2 py-1.5" style={{ borderColor: "var(--border)", background: "var(--panel)" }}>
       <div className="font-mono text-base font-semibold tabular-nums">{value}</div>

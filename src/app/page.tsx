@@ -6,7 +6,7 @@ import EvidenceCard from "@/components/EvidenceCard";
 import ConfidenceMarket from "@/components/ConfidenceMarket";
 import VerdictCard from "@/components/VerdictCard";
 import ActivityFeed from "@/components/ActivityFeed";
-import type { SwarmEvent, EvidencePayload, VerdictPayload } from "@/lib/types";
+import type { SwarmEvent, EvidencePayload, VerdictPayload, UsagePayload } from "@/lib/types";
 
 const SCENARIOS = [
   { label: "What happened on Feb 24, 2022?", q: "What happened to markets on Feb 24, 2022? Which instruments moved abnormally and why?" },
@@ -124,6 +124,18 @@ export default function Home() {
     const vals = Array.from(latest.values());
     return vals.length ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 100) : null;
   })();
+  const spend = (() => {
+    let costUsd = 0;
+    let tokens = 0;
+    for (const e of visible) {
+      if (e.event_type !== "usage") continue;
+      const u = e.payload as UsagePayload;
+      costUsd += u.costUsd ?? 0;
+      tokens += (u.inputTokens ?? 0) + (u.outputTokens ?? 0);
+    }
+    return { costUsd, tokens };
+  })();
+  const fmtUsd = (v: number) => (v >= 0.1 ? `$${v.toFixed(2)}` : `$${v.toFixed(4)}`);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -249,10 +261,16 @@ export default function Home() {
         {runId ? (
           <>
             {/* KPI strip */}
-            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
               <Kpi label="Agents active" value={agentCount} sub={busy ? "fanning out" : done ? "all reported" : "—"} accent="#5b8def" />
               <Kpi label="SQL queries run" value={sqlCount} sub="written by agents" accent="#f5c518" />
               <Kpi label="Evidence collected" value={evidence.length} sub="charts submitted" accent="#a78bfa" />
+              <Kpi
+                label="Model spend"
+                value={spend.tokens > 0 ? fmtUsd(spend.costUsd) : "—"}
+                sub={spend.tokens > 0 ? `${Intl.NumberFormat("en", { notation: "compact" }).format(spend.tokens)} tokens on Bedrock` : busy ? "metering…" : "—"}
+                accent="#fb923c"
+              />
               <Kpi
                 label="Consensus"
                 value={consensus !== null ? `${consensus}%` : "—"}
@@ -286,7 +304,12 @@ export default function Home() {
             {verdict && (
               <VerdictCard
                 verdict={verdict}
-                stats={{ agents: agentCount, sql: sqlCount, evidence: evidence.length }}
+                stats={{
+                  agents: agentCount,
+                  sql: sqlCount,
+                  evidence: evidence.length,
+                  costUsd: spend.tokens > 0 ? spend.costUsd : undefined,
+                }}
               />
             )}
 

@@ -47,6 +47,7 @@ export async function logAgentEvent(event: {
     | "critique"
     | "confidence"
     | "verdict"
+    | "usage"
     | "error";
   payload: unknown;
   confidence?: number;
