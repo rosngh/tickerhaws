@@ -226,8 +226,8 @@ export default function Home() {
       >
         <a href="/" className="flex items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="" width={28} height={28} />
-          <span className="text-[15px] font-semibold tracking-tight">
+          <img src="/logo.svg" alt="" width={34} height={34} />
+          <span className="text-[19px] font-bold tracking-tight">
             Ticker<span className="text-trg">HAWS</span>
           </span>
         </a>
