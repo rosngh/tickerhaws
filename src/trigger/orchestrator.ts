@@ -1,9 +1,10 @@
 import { task, batch, logger } from "@trigger.dev/sdk";
 import { generateText } from "ai";
 import { z } from "zod";
-import { logAgentEvent } from "@/lib/clickhouse";
+import { logAgentEvent, query } from "@/lib/clickhouse";
 import { pickModel } from "@/lib/llm";
 import { estimateCostUsd } from "@/lib/cost";
+import { completeInvestigation, registerInvestigation } from "@/lib/pg";
 import {
   priceAgent,
   volumeAgent,
@@ -102,6 +103,25 @@ Respond with ONLY a JSON object: {"verdict": "<one sentence: the anomaly and its
       payload: verdict,
       confidence: Number(verdict.confidence ?? 0.5),
     });
+
+    // Close out the OLTP registry row: total cost is an OLAP aggregate over
+    // the glass-box telemetry, written back into the transactional record.
+    try {
+      const [{ cost }] = await query<{ cost: string }>(`
+        SELECT sum(JSONExtractFloat(payload, 'costUsd')) AS cost
+        FROM agent_events WHERE run_id = '${runId}' AND event_type = 'usage'`);
+      await registerInvestigation({ runId, question, source: "manual" }); // no-op if already registered
+      await completeInvestigation({
+        runId,
+        verdict: String(verdict.verdict ?? "").slice(0, 500),
+        confidence: Number(verdict.confidence ?? 0.5),
+        costUsd: Number(cost ?? 0),
+      });
+    } catch (err) {
+      logger.warn("OLTP registry update failed (non-fatal)", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
 
     return { runId, question, specialists, verdict };
   },

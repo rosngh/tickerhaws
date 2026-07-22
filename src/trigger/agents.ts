@@ -2,7 +2,8 @@ import { task, logger } from "@trigger.dev/sdk";
 import { generateText, tool, stepCountIs } from "ai";
 import { z } from "zod";
 import { query, logAgentEvent } from "@/lib/clickhouse";
-import { SCHEMA_FOR_AGENTS } from "@/lib/schema";
+import { SCHEMA_FOR_AGENTS, PG_BRIDGE_SCHEMA } from "@/lib/schema";
+import { pgEnabled } from "@/lib/pg";
 import { pickModel } from "@/lib/llm";
 import { estimateCostUsd } from "@/lib/cost";
 
@@ -152,7 +153,7 @@ function makeSpecialist(opts: {
         model,
         system: `You are "${opts.agentName}", a specialist quant investigator in a multi-agent market anomaly war room.
 Your focus: ${opts.focus}
-${SCHEMA_FOR_AGENTS}
+${SCHEMA_FOR_AGENTS}${pgEnabled() ? PG_BRIDGE_SCHEMA : ""}
 Process: explore with run_sql (2-4 queries), then submit 1-2 pieces of visual evidence with submit_evidence, then ALWAYS call submit_findings exactly once. Charts must aggregate over time buckets. Be quantitative and terse — cite exact percentages, dates, and z-scores.`,
         prompt: `Investigation question: ${question}`,
         tools: { run_sql: runSql, submit_evidence: submitEvidence, submit_findings: submitFindings },

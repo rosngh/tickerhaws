@@ -1,13 +1,37 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/clickhouse";
+import { listInvestigations, pgEnabled } from "@/lib/pg";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/runs — the latest investigations (manual or sentinel-triggered),
- * so the UI can list them and deep-link into any run's replay.
+ * GET /api/runs — the latest investigations (manual or sentinel-triggered).
+ * Reads the OLTP registry (Postgres) when configured — point reads of
+ * transactional state — and falls back to aggregating the OLAP telemetry
+ * (ClickHouse) when it isn't.
  */
 export async function GET() {
+  if (pgEnabled()) {
+    try {
+      const inv = await listInvestigations(8);
+      return NextResponse.json({
+        source: "postgres",
+        runs: inv.map((r) => ({
+          runId: r.runId,
+          started: r.startedAt,
+          events: null,
+          done: r.status === "done",
+          auto: r.source === "sentinel",
+          question: r.question,
+          verdict: r.verdict,
+          confidence: r.confidence,
+          costUsd: r.costUsd,
+        })),
+      });
+    } catch {
+      // fall through to ClickHouse
+    }
+  }
   const rows = await query<{
     run_id: string;
     started: string;
@@ -45,5 +69,5 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({ runs });
+  return NextResponse.json({ source: "clickhouse", runs });
 }

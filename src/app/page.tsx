@@ -13,10 +13,12 @@ import type { SwarmEvent, EvidencePayload, VerdictPayload, UsagePayload } from "
 type RecentRun = {
   runId: string;
   started: string;
-  events: number;
+  events: number | null;
   done: boolean;
   auto: boolean;
   question: string;
+  verdict?: string | null;
+  costUsd?: number | null;
 };
 
 const SCENARIOS = [
@@ -112,6 +114,8 @@ export default function Home() {
         watchRun(out.triggeredRunId);
       } else if (out.cooldownActive) {
         flashNote("Anomaly seen, but sentinel is in cooldown — no new run");
+      } else if (out.disabled) {
+        flashNote("Sentinel is disabled in config (Postgres sentinel_config.enabled = false)");
       } else if (out.scans?.length) {
         const s = out.scans
           .map((x: { symbol: string; volZ: number | null; retZ: number | null }) =>

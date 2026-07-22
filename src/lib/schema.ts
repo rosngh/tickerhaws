@@ -74,3 +74,14 @@ Useful ClickHouse idioms:
   z-score of volume/returns vs a trailing window is the standard anomaly test.
 Timestamps are UTC. Only SELECT queries are allowed. Always aggregate or filter to windows — never return raw rows unbounded. LIMIT 200 max.
 `;
+
+/**
+ * Appended to the agent prompt only when the OLTP layer (Postgres) is
+ * configured — market.investigations_pg is a live PostgreSQL-engine table.
+ */
+export const PG_BRIDGE_SCHEMA = `
+market.investigations_pg(run_id String, question String, source String['manual','sentinel'], status String['running','done'], verdict Nullable(String), confidence Nullable(Float32), cost_usd Nullable(Float32), started_at DateTime64)
+  -- The war room's MEMORY: past investigations and their verdicts. This is a LIVE view into the
+  -- transactional Postgres registry via ClickHouse's PostgreSQL engine (OLTP joined from OLAP).
+  -- Use it to check whether a similar anomaly was already investigated and what the verdict was.
+`;

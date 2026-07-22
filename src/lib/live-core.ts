@@ -1,5 +1,11 @@
 import { tasks } from "@trigger.dev/sdk";
 import { query, insert, logAgentEvent } from "@/lib/clickhouse";
+import {
+  getSentinelConfig,
+  sentinelInCooldown,
+  registerInvestigation,
+  pgEnabled,
+} from "@/lib/pg";
 
 /**
  * Live market layer — free, keyless Binance public data endpoint.
@@ -12,7 +18,6 @@ import { query, insert, logAgentEvent } from "@/lib/clickhouse";
 
 const LIVE_ENDPOINT = "https://data-api.binance.vision/api/v3/klines";
 const PAIRS = ["BTCUSDT", "ETHUSDT"];
-const COOLDOWN_MINUTES = 30;
 
 export type ScanOptions = {
   /** volume z-score threshold (1m bars are noisy — default 6) */
@@ -34,6 +39,7 @@ export type ScanResult = {
   triggeredRunId?: string;
   triggeredQuestion?: string;
   cooldownActive?: boolean;
+  disabled?: boolean;
 };
 
 function fmt(ms: number): string {
@@ -101,8 +107,14 @@ async function scanPair(symbol: string) {
 }
 
 export async function pollAndScan(opts: ScanOptions = {}): Promise<ScanResult> {
-  const volThreshold = opts.volZ ?? 6;
-  const retThreshold = opts.retZ ?? 6;
+  // Thresholds + cooldown are OLTP state: read live from Postgres, so a risk
+  // desk can retune the sentinel with one UPDATE — explicit overrides win.
+  const config = await getSentinelConfig();
+  const volThreshold = opts.volZ ?? config.volZ;
+  const retThreshold = opts.retZ ?? config.retZ;
+  if (!config.enabled && opts.volZ == null && opts.retZ == null) {
+    return { inserted: {}, scans: [], disabled: true };
+  }
 
   const inserted: Record<string, number> = {};
   for (const pair of PAIRS) {
@@ -129,11 +141,19 @@ export async function pollAndScan(opts: ScanOptions = {}): Promise<ScanResult> {
   if (!breach) return { inserted, scans };
 
   // Cooldown: don't re-trigger while a recent auto-investigation is fresh.
-  const [{ recent }] = await query<{ recent: string }>(`
-    SELECT count() AS recent FROM agent_events
-    WHERE agent = 'sentinel' AND ts > now() - INTERVAL ${COOLDOWN_MINUTES} MINUTE`);
-  if (Number(recent) > 0) {
-    return { inserted, scans, cooldownActive: true };
+  // OLTP-first (indexed point query on the investigations registry), with a
+  // ClickHouse fallback when the Postgres layer isn't configured.
+  if (pgEnabled()) {
+    if (await sentinelInCooldown(config.cooldownMinutes)) {
+      return { inserted, scans, cooldownActive: true };
+    }
+  } else {
+    const [{ recent }] = await query<{ recent: string }>(`
+      SELECT count() AS recent FROM agent_events
+      WHERE agent = 'sentinel' AND ts > now() - INTERVAL ${config.cooldownMinutes} MINUTE`);
+    if (Number(recent) > 0) {
+      return { inserted, scans, cooldownActive: true };
+    }
   }
 
   const question =
@@ -144,6 +164,9 @@ export async function pollAndScan(opts: ScanOptions = {}): Promise<ScanResult> {
 
   const handle = await tasks.trigger("market-investigate", { question });
 
+  // Register in the OLTP registry (row will be UPDATEd when the verdict lands)
+  // and in the OLAP telemetry (glass-box event stream) — both layers, one run.
+  await registerInvestigation({ runId: handle.id, question, source: "sentinel" });
   await logAgentEvent({
     run_id: handle.id,
     agent: "sentinel",

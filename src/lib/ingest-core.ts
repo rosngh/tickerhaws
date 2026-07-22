@@ -2,6 +2,7 @@ import { createClient } from "@clickhouse/client";
 import { unzipSync } from "fflate";
 import { insert } from "@/lib/clickhouse";
 import { DDL } from "@/lib/schema";
+import { ensurePgBridge } from "@/lib/pg-bridge";
 
 /**
  * Ingests REAL public market data into ClickHouse:
@@ -158,6 +159,13 @@ export async function runIngest(log: (msg: string) => void) {
   }
   await bootstrap.close();
   log("Schema created (domain tables truncated)");
+
+  // OLAP↔OLTP bridge (best-effort; project runs without the Postgres layer).
+  try {
+    await ensurePgBridge(log);
+  } catch (err) {
+    log(`PG bridge failed (non-fatal): ${err instanceof Error ? err.message : err}`);
+  }
 
   // --- news events ---
   await insert("news_events", NEWS_EVENTS);

@@ -35,6 +35,7 @@ The anomalies are genuinely in the data: the rouble's +27.7% collapse and wheat'
 | **ClickHouse** | Two layers: (1) real market data agents investigate — `bars`, `klines`, `news_events` (~465k rows), with agents writing window-function SQL (rolling z-scores, `lagInFrame` returns) themselves; (2) the swarm's own telemetry — `agent_events`, which the UI polls to render the live graph, confidence market and replay. |
 | **Trigger.dev** | `market-investigate` orchestrator task fans out specialists with `batch.triggerByTaskAndWait`; each specialist is its own task with retries and max durations; `market-ingest` task pulls Yahoo + Binance data as a background job; a `market-live-poll` **cron sentinel** (every 5 min) appends fresh Binance klines, z-score scans the live tape, and auto-triggers the swarm on a breach — with a 30-min cooldown. |
 | **AWS** | All agents run on Claude via **Amazon Bedrock**. |
+| **Postgres (OLTP)** | Transactional app state lives in Postgres: `sentinel_config` (thresholds/cooldown, tuned with row UPDATEs) and the `investigations` registry (a row per swarm run — INSERTed at dispatch, UPDATEd with verdict + cost when the critic finishes). ClickHouse queries it **live** via its native PostgreSQL table engine (`market.investigations_pg`), so agents can join transactional state against analytical data in one SQL statement — the war room's memory of past verdicts. Optional: unset `PG_URL` and everything falls back to ClickHouse-only. |
 
 ## Running it
 
@@ -54,6 +55,16 @@ Then open http://localhost:3000:
 1. Hit **Ingest market data** (runs the `market-ingest` task; ~4 min) — or standalone: `npx tsx --env-file=.env.local scripts/seed.ts`
 2. Ask **"What happened on Feb 24, 2022?"**
 3. Watch the swarm argue its way to a verdict.
+
+### OLTP layer (optional, for the OLAP + OLTP bonus)
+
+Set `PG_URL` to a hosted Postgres (Neon free tier works) and run:
+
+```bash
+npx tsx --env-file=.env.local scripts/setup-pg.ts
+```
+
+This initialises the Postgres schema and creates `market.investigations_pg` — a ClickHouse table backed by the **PostgreSQL engine** that proxies every SELECT to Postgres at query time. No CDC pipeline, no sync jobs: OLTP state (sentinel config, investigation registry) is transactionally owned by Postgres, and OLAP queries join it live from ClickHouse.
 
 ### Live mode
 
